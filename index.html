@@ -1,0 +1,886 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulasi MA NU 04 Boja</title>
+<meta name="claude:search" content="Game simulasi kehidupan siswa madrasah dengan karakter pixel di area sekolah 3D. Pemain mengetuk siswa, melihat bar energi, uang, pertemanan, dan nilai akademik, lalu menyuruhnya belajar, jajan, atau main futsal. Life sim sekolah berbahasa Indonesia untuk HP.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap">
+<style>
+/* Tata letak: jam di atas, panggung 3D, panel siswa di bawah (di layar lebar pindah ke kanan) */
+:root{
+  --papan:#0f3328; --papan2:#18483a; --garis:#2f6a55; --parit:#071d16;
+  --kapur:#eef7ef; --redup:#a9ccba; --kuning:#ffd23f;
+  --energi:#ff9150; --uang:#ffd23f; --teman:#ff7aa2; --nilai:#62ccff;
+  --judul:"Pixelify Sans","Courier New",monospace;
+  --teks:"Plus Jakarta Sans",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--papan);color:var(--kapur);font:500 14px/1.35 var(--teks);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(260px,1fr) auto;gap:8px;padding-block:8px;max-width:1100px;margin:0 auto}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px}
+h1{grid-column:1/-1;font:700 19px/1.15 var(--judul);margin:0;color:var(--kuning)}
+.jam{font:600 14px var(--judul);font-variant-numeric:tabular-nums}
+.sub{color:var(--redup);font-size:12px}
+.kontrol{display:flex;gap:4px}
+button{font:700 13px var(--teks);color:var(--kapur);background:var(--papan2);border:1px solid var(--garis);border-radius:6px;min-height:36px;min-width:38px;padding:4px 8px;cursor:pointer;touch-action:manipulation}
+button[aria-pressed="true"]{background:var(--kuning);border-color:var(--kuning);color:var(--papan)}
+button[aria-pressed="true"] small{color:var(--papan)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:2px solid var(--kuning);outline-offset:1px}
+.panggung{position:relative;min-height:0;border-radius:10px;overflow:hidden;border:2px solid var(--garis)}
+#dunia{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.kamera{position:absolute;right:6px;top:6px;display:flex;flex-direction:column;gap:4px}
+.kamera button{background:rgba(15,51,40,.85);font-size:15px;min-height:34px}
+.kamera button[aria-pressed="true"]{background:var(--kuning)}
+.kamera #ikuti{font-size:11px}
+.catatan{position:absolute;left:6px;right:6px;bottom:6px;display:flex;flex-direction:column;gap:3px;align-items:flex-start;pointer-events:none}
+.catatan div{background:rgba(15,51,40,.92);border-radius:5px;padding:3px 8px;font-size:12px}
+.panel{display:flex;flex-direction:column;gap:8px;min-width:0}
+.daftar{display:flex;gap:5px;overflow-x:auto;min-width:0;scrollbar-width:none;padding:2px}
+.daftar button{display:flex;flex-direction:column;align-items:center;flex:none;width:50px;padding:3px 0;font-size:11px}
+.daftar canvas{width:28px;height:28px;image-rendering:pixelated}
+.siapa b{font:700 17px var(--judul)}
+#giat{font-size:12px;color:var(--kuning);min-height:1.35em}
+.bar-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+.baris{display:flex;justify-content:space-between;font-size:12px;font-variant-numeric:tabular-nums}
+.bar{height:9px;background:var(--parit);border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%;width:0}
+.aksi{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.aksi button{display:flex;flex-direction:column;align-items:center;line-height:1.2;padding:5px 2px}
+.aksi small{font-weight:500;font-size:10.5px;color:var(--redup)}
+.kaki{font-size:10.5px;color:var(--redup);text-align:center}
+@media (min-width:820px){
+  .app{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}
+  header{grid-column:1/-1}
+  .panel{overflow:auto}
+  .daftar{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Simulasi MA NU 04 Boja</h1>
+    <div>
+      <div class="jam" id="jam">Hari 1 · 06:50</div>
+      <div class="sub" id="sesi">Datang ke madrasah</div>
+    </div>
+    <div class="kontrol" role="group" aria-label="Kecepatan waktu">
+      <button id="v0" aria-label="Jeda">❚❚</button>
+      <button id="v1">1×</button>
+      <button id="v3">3×</button>
+      <button id="ulang">Ulang</button>
+    </div>
+  </header>
+  <div class="panggung" id="panggung">
+    <canvas id="dunia" aria-label="Area sekolah 3D. Geser untuk memutar, cubit untuk memperbesar, ketuk siswa untuk memilih."></canvas>
+    <div class="kamera">
+      <button id="zin" aria-label="Perbesar">+</button>
+      <button id="zout" aria-label="Perkecil">−</button>
+      <button id="putar" aria-label="Putar kamera">⟳</button>
+      <button id="ikuti" aria-pressed="false">Ikuti</button>
+    </div>
+    <div class="catatan" id="catatan" aria-live="polite"></div>
+  </div>
+  <div class="panel">
+    <div class="daftar" id="daftar"></div>
+    <div>
+      <div class="siapa"><b id="nama"></b> <span class="sub" id="kelas"></span></div>
+      <div id="giat"></div>
+    </div>
+    <div class="bar-grid">
+      <div><div class="baris"><span>Energi</span><span id="t-energi"></span></div><div class="bar"><i id="b-energi" style="background:var(--energi)"></i></div></div>
+      <div><div class="baris"><span>Uang</span><span id="t-uang"></span></div><div class="bar"><i id="b-uang" style="background:var(--uang)"></i></div></div>
+      <div><div class="baris"><span>Pertemanan</span><span id="t-teman"></span></div><div class="bar"><i id="b-teman" style="background:var(--teman)"></i></div></div>
+      <div><div class="baris"><span>Nilai akademik</span><span id="t-nilai"></span></div><div class="bar"><i id="b-nilai" style="background:var(--nilai)"></i></div></div>
+    </div>
+    <div class="aksi" id="aksi"></div>
+    <div class="kaki">Prototipe tidak resmi. Semua siswa fiktif, denah dan jadwal masih perkiraan.</div>
+  </div>
+</div>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const acak = (a, b) => a + Math.random() * (b - a);
+const jepit = (v, a, b) => Math.max(a, Math.min(b, v));
+const KUNCI = 'sim-manu04-v1';
+
+/* ========== BAGIAN YANG GAMPANG KAMU UBAH ========== */
+const DATA = [
+  {nama:'Aldi',  jk:'L', kelas:'X',   sifat:'atlet', tas:'#e5484d', kulit:'#e0a97c'},
+  {nama:'Nisa',  jk:'P', kelas:'X',   sifat:'gaul',  tas:'#ec4899', kulit:'#f0c29a'},
+  {nama:'Fajar', jk:'L', kelas:'XI',  sifat:'rajin', tas:'#3b82f6', kulit:'#c98e62'},
+  {nama:'Zahra', jk:'P', kelas:'XI',  sifat:'rajin', tas:'#8b5cf6', kulit:'#e8b48a'},
+  {nama:'Rizki', jk:'L', kelas:'XI',  sifat:'usaha', tas:'#16a34a', kulit:'#d39a6c'},
+  {nama:'Salma', jk:'P', kelas:'XII', sifat:'usaha', tas:'#f59e0b', kulit:'#d9a075'},
+  {nama:'Bima',  jk:'L', kelas:'XII', sifat:'gaul',  tas:'#0891b2', kulit:'#e8b48a'},
+  {nama:'Laila', jk:'P', kelas:'XII', sifat:'hemat', tas:'#059669', kulit:'#f2c8a2'}
+];
+const NAMA_SIFAT = {atlet:'suka olahraga', gaul:'suka ngobrol', rajin:'rajin belajar', usaha:'suka usaha', hemat:'hemat'};
+const UANG_SAKU = 10000, HARGA_JAJAN = 4000;
+// Jadwal dalam menit sejak jam 00:00 (420 = 07:00)
+const JADWAL = [
+  {mulai:405, id:'datang',    nama:'Datang ke madrasah'},
+  {mulai:420, id:'pelajaran', nama:'Pelajaran pagi'},
+  {mulai:570, id:'istirahat', nama:'Istirahat'},
+  {mulai:600, id:'pelajaran', nama:'Pelajaran'},
+  {mulai:720, id:'dzuhur',    nama:'Salat Dzuhur berjamaah'},
+  {mulai:765, id:'pelajaran', nama:'Pelajaran siang'},
+  {mulai:840, id:'ekskul',    nama:'Ekstrakurikuler'},
+  {mulai:900, id:'pulang',    nama:'Pulang'}
+];
+const AWAL_HARI = 410, AKHIR_HARI = 925;
+// "per" = perubahan bar tiap 1 menit waktu game
+const GIAT = {
+  belajar:  {teks:'Belajar di kelas',         tuju:'kelas',        di:'kelas',    ikon:'buku',  per:{nilai:.012, energi:-.07}},
+  perpus:   {teks:'Membaca di perpustakaan',  tuju:'perpustakaan', di:'perpus',   ikon:'buku',  per:{nilai:.035, energi:-.06}},
+  jajan:    {teks:'Jajan di kantin',          tuju:'kantin',       di:'kantin',   ikon:'mangkuk', per:{energi:.9, teman:.1}},
+  main:     {teks:'Main futsal',              tuju:'lapangan',     di:'lapangan', ikon:'bola',  per:{teman:.17, energi:-.2}},
+  ngobrol:  {teks:'Ngobrol di halaman',       tuju:'halaman',      di:'halaman',  ikon:'obrol', per:{teman:.13}},
+  koperasi: {teks:'Bantu jaga koperasi',      tuju:'koperasi',     di:'koperasi', ikon:'koin',  per:{uang:110, energi:-.13}},
+  istirahat:{teks:'Istirahat di bawah pohon', tuju:'bawah pohon',  di:'pohon',    ikon:'tidur', per:{energi:.55}},
+  salat:    {teks:'Salat di mushola',         tuju:'mushola',      di:'mushola',  ikon:'kubah', per:{energi:.2, teman:.07}},
+  pulang:   {teks:'Sudah di gerbang',         tuju:'gerbang',      di:'gerbang',  ikon:'rumah', per:{}}
+};
+const AKSI = [
+  ['belajar','Belajar','nilai naik'], ['jajan','Jajan','energi naik, bayar'], ['main','Futsal','teman naik'],
+  ['ngobrol','Ngobrol','teman naik'], ['koperasi','Koperasi','dapat uang'], ['istirahat','Istirahat','energi naik']
+];
+
+/* ========== KEADAAN ========== */
+let siswa, hari, menit, sesiLalu, jamKejadian, hujan = 0, pilih = 0, laju = 1;
+const bola = {x:0, z:4.5, tx:0, tz:4.5, ada:false};
+const ruangX = {X:-6, XI:0, XII:6};
+const sesiSekarang = () => JADWAL.reduce((a, j) => menit >= j.mulai ? j : a, JADWAL[0]);
+
+function tempat(di, s) {
+  const i = s.i;
+  const P = (x, z) => ({x, z});
+  switch (di) {
+    case 'kelas': {
+      const sekelas = DATA.filter(d => d.kelas === s.kelas);
+      const n = sekelas.findIndex(d => d.nama === s.nama);
+      const rx = ruangX[s.kelas];
+      return [P(rx, -10.4), P(rx + (n - (sekelas.length - 1) / 2) * 1.7, -13.1)];
+    }
+    case 'mushola': {
+      const k = DATA.slice(0, i).filter(d => d.jk === s.jk).length;
+      return [P(-4.2, -4.4), P(s.jk === 'L' ? -5.8 : -4.6, -6.1 + k * 1.15)];
+    }
+    case 'perpus':   return [P(-5.2, 3.4), P(-6.1 + (i % 2) * 1, 1.4 + i * .55)];
+    case 'kantin':   return [P(5, -4), P(4.9 + (i % 2) * 1, -6.4 + i * .66)];
+    case 'koperasi': return [P(5, 3.2), P(6.2 - (i % 3) * .95, 1.7 + (i % 4) * .95)];
+    case 'lapangan': { const p = P(acak(-4, 4), acak(1.2, 7.8)); return [p, p]; }
+    case 'halaman':  { const a = i * Math.PI / 4; const p = P(Math.cos(a) * 2.2, -4.6 + Math.sin(a) * 2); return [p, p]; }
+    case 'pohon':    { const p = P((i % 2 ? 1 : -1) * (6.2 + (i % 4 > 1 ? .9 : 0)), 9.4 + (i > 3 ? 1.4 : 0)); return [p, p]; }
+    default:         { const p = P((i % 4 - 1.5) * .9, 14.6 + (i > 3 ? .9 : 0)); return [p, p]; }
+  }
+}
+
+function mulai(s, id, durasi) {
+  if (id === 'main' && hujan > 0) id = 'ngobrol';
+  s.giat = id; s.sisa = durasi; s.bayar = false;
+  const [pintu, titik] = tempat(GIAT[id].di, s);
+  // keluar lewat pintu lama dulu supaya tidak menembus dinding
+  if (s.rute.length === 3) s.rute = [s.rute[0], pintu, titik];
+  else if (s.rute.length === 2) s.rute = [pintu, titik];
+  else s.rute = [s.pintu, pintu, titik];
+  s.pintu = pintu;
+}
+
+// "Otak" siswa: tiap pilihan diberi skor sesuai kondisi dan sifatnya
+function pilihBebas(s, sesi) {
+  const a = {
+    jajan: s.uang >= HARGA_JAJAN ? (100 - s.energi) * 1.1 + 8 : -99,
+    main: hujan > 0 ? -99 : (100 - s.teman) * .6 + s.energi * .35,
+    ngobrol: (100 - s.teman) * .8 + 10,
+    perpus: (100 - s.nilai) * .8,
+    koperasi: (s.uang < 8000 ? 55 : 8) - (s.energi < 35 ? 30 : 0),
+    istirahat: (100 - s.energi) * .8
+  };
+  if (s.sifat === 'atlet') a.main += 35;
+  if (s.sifat === 'gaul') a.ngobrol += 30;
+  if (s.sifat === 'rajin') a.perpus += 35;
+  if (s.sifat === 'usaha') a.koperasi += 35;
+  if (s.sifat === 'hemat') a.jajan -= 20;
+  if (sesi === 'ekskul') { a.main += 15; a.jajan -= 15; }
+  for (const k in a) a[k] += acak(0, 25);
+  return Object.keys(a).reduce((x, y) => a[y] > a[x] ? y : x);
+}
+
+function putuskan(s) {
+  const sesi = sesiSekarang().id;
+  s.disuruh = false;
+  if (sesi === 'pulang') return mulai(s, 'pulang', 999);
+  if (sesi === 'datang') return mulai(s, Math.random() < .5 ? 'ngobrol' : 'belajar', 999);
+  if (sesi === 'pelajaran') {
+    if (s.energi < 18) { catat(s.nama + ' kelelahan, izin istirahat dulu.'); return mulai(s, 'istirahat', 40); }
+    return mulai(s, 'belajar', 999);
+  }
+  if (sesi === 'dzuhur' && !s.salat) { s.salat = true; return mulai(s, 'salat', 22); }
+  mulai(s, pilihBebas(s, sesi), acak(25, 40));
+}
+
+function suruh(id) {
+  const s = siswa[pilih], sesi = sesiSekarang().id;
+  if (sesi === 'pulang' || s.giat === id) return;
+  if (id === 'main' && hujan > 0) return catat('Lapangan basah, tunggu hujan reda.');
+  if (id === 'jajan' && s.uang < HARGA_JAJAN && s.teman < 60) return catat('Uang ' + s.nama + ' tidak cukup untuk jajan.');
+  if (sesi === 'pelajaran' && id !== 'belajar' && id !== 'istirahat') {
+    s.nilai = jepit(s.nilai - 3, 0, 100);
+    catat(s.nama + ' bolos pelajaran dan ketahuan guru. Nilai −3.');
+  }
+  s.disuruh = true;
+  mulai(s, id, 40);
+  perbaruiUI();
+}
+
+function kejadian() {
+  const sesi = sesiSekarang().id;
+  const s = siswa[Math.floor(Math.random() * siswa.length)];
+  const opsi = ['lupa', 'bantu', 'hujan'];
+  if (sesi === 'pelajaran') opsi.push('ulangan', 'ulangan');
+  if (sesi === 'istirahat' || sesi === 'ekskul') opsi.push('meeting', 'bersih');
+  switch (opsi[Math.floor(Math.random() * opsi.length)]) {
+    case 'ulangan':
+      siswa.forEach(x => x.nilai = jepit(x.nilai + (x.energi > 45 && x.nilai > 55 ? 3 : -3), 0, 100));
+      catat('Ulangan mendadak! Yang segar dan siap, nilainya naik.'); break;
+    case 'lupa':
+      s.uang = 0; catat(s.nama + ' lupa membawa uang saku.'); break;
+    case 'bantu':
+      s.uang += 5000; catat(s.nama + ' membantu guru dan dapat Rp5.000.'); break;
+    case 'hujan':
+      hujan = 70; catat('Hujan turun di Boja. Lapangan ditutup.');
+      siswa.forEach(x => { if (x.giat === 'main') mulai(x, 'ngobrol', 25); }); break;
+    case 'meeting':
+      catat('Class meeting! Semua turun ke lapangan.');
+      siswa.forEach(x => { x.disuruh = true; x.teman = jepit(x.teman + 5, 0, 100); mulai(x, 'main', 28); }); break;
+    case 'bersih':
+      catat('Kerja bakti bersama. Teman makin akrab, badan capek.');
+      siswa.forEach(x => { x.teman = jepit(x.teman + 6, 0, 100); x.energi = jepit(x.energi - 8, 0, 100); }); break;
+  }
+}
+
+function keGerbang(s) {
+  const g = tempat('gerbang', s)[1];
+  s.x = g.x; s.z = g.z; s.pintu = {x:g.x, z:g.z}; s.rute = [];
+}
+
+function hariBaru() {
+  const rata = Math.round(siswa.reduce((a, s) => a + s.nilai, 0) / siswa.length);
+  catat('Hari ' + hari + ' selesai. Rata-rata nilai ' + rata + '.');
+  hari++; menit = AWAL_HARI; hujan = 0; jamKejadian = acak(440, 880);
+  siswa.forEach(s => {
+    s.energi = jepit(s.energi * .35 + 65, 0, 100);
+    s.uang = Math.min(s.uang + UANG_SAKU, 500000);
+    s.teman = jepit(s.teman - 2, 0, 100);
+    s.nilai = jepit(s.nilai - 2, 0, 100);
+    s.salat = false;
+    keGerbang(s);
+  });
+  sesiLalu = sesiSekarang();
+  siswa.forEach(putuskan);
+}
+
+function perbarui(detik) {
+  const dm = detik * 3;           // 1 detik nyata = 3 menit game
+  menit += dm;
+  if (menit >= AKHIR_HARI) return hariBaru();
+  if (hujan > 0) hujan -= dm;
+  const sesi = sesiSekarang();
+  if (sesi !== sesiLalu) {
+    sesiLalu = sesi;
+    siswa.forEach(s => { if (!s.disuruh || sesi.id === 'dzuhur' || sesi.id === 'pulang') putuskan(s); });
+  }
+  if (jamKejadian && menit >= jamKejadian) { jamKejadian = 0; kejadian(); }
+
+  for (const s of siswa) {
+    let langkah = 3.4 * detik;
+    s.jalan = s.rute.length > 0;
+    while (s.rute.length && langkah > 0) {
+      const t = s.rute[0], dx = t.x - s.x, dz = t.z - s.z, d = Math.hypot(dx, dz);
+      if (d > .001) { s.dx = dx / d; s.dz = dz / d; }
+      if (d <= langkah) { s.x = t.x; s.z = t.z; langkah -= d; s.rute.shift(); }
+      else { s.x += s.dx * langkah; s.z += s.dz * langkah; langkah = 0; }
+    }
+    if (!s.rute.length && s.giat !== 'pulang') {
+      if (s.giat === 'jajan' && !s.bayar) {
+        s.bayar = true;
+        if (s.uang >= HARGA_JAJAN) s.uang -= HARGA_JAJAN;
+        else if (s.teman >= 60) catat(s.nama + ' ditraktir teman karena uangnya kurang.');
+        else { catat('Uang ' + s.nama + ' tidak cukup untuk jajan.'); mulai(s, 'ngobrol', 20); continue; }
+      }
+      const per = GIAT[s.giat].per;
+      for (const k in per) {
+        let v = per[k] * dm;
+        if (k === 'nilai' && s.energi < 30) v *= .3;   // mengantuk, susah paham
+        s[k] += v;
+      }
+      s.sisa -= dm;
+      if (s.sisa <= 0) putuskan(s);
+      else if (s.giat === 'belajar' && s.energi < 12 && sesi.id === 'pelajaran') putuskan(s);
+      else if (s.giat === 'main' && Math.random() < detik * .9) { const [p, t] = tempat('lapangan', s); s.rute = [t]; s.pintu = p; }
+    }
+    s.energi = jepit(s.energi - .03 * dm, 0, 100);
+    s.teman = jepit(s.teman - .012 * dm, 0, 100);
+    s.nilai = jepit(s.nilai, 0, 100);
+  }
+
+  const pemain = siswa.filter(s => s.giat === 'main' && Math.abs(s.x) < 5.2 && s.z > 0 && s.z < 9);
+  bola.ada = pemain.length > 0;
+  if (bola.ada) {
+    const dx = bola.tx - bola.x, dz = bola.tz - bola.z, d = Math.hypot(dx, dz);
+    if (d < .3) { const p = pemain[Math.floor(Math.random() * pemain.length)]; bola.tx = p.x + .4; bola.tz = p.z + .2; }
+    else { const l = Math.min(d, 7 * detik); bola.x += dx / d * l; bola.z += dz / d * l; }
+  }
+}
+
+/* ========== CATATAN, SIMPAN ========== */
+function catat(teks) {
+  const el = document.createElement('div');
+  el.textContent = teks;
+  const kotakCatatan = $('catatan');
+  kotakCatatan.appendChild(el);
+  while (kotakCatatan.children.length > 2) kotakCatatan.firstChild.remove();
+  setTimeout(() => el.remove(), 8000);
+}
+const keadaan = () => ({hari, menit, s: siswa.map(s => [s.energi, s.uang, s.teman, s.nilai])});
+function simpan() { try { localStorage.setItem(KUNCI, JSON.stringify(keadaan())); } catch (e) {} }
+function muat() { try { return JSON.parse(localStorage.getItem(KUNCI)); } catch (e) { return null; } }
+
+function mulaiGame(data) {
+  const ok = data && Array.isArray(data.s) && data.s.length === DATA.length && data.menit >= 0;
+  hari = ok ? data.hari : 1;
+  menit = ok ? data.menit : AWAL_HARI;
+  hujan = 0; jamKejadian = Math.max(menit + 20, acak(440, 880));
+  siswa = DATA.map((d, i) => {
+    const awal = ok ? data.s[i] : [acak(70, 95), Math.round(acak(8, 18)) * 1000, acak(40, 65), acak(55, 75)];
+    const s = {...d, i, energi:awal[0], uang:awal[1], teman:awal[2], nilai:awal[3], rute:[], dx:0, dz:1, salat:menit > 745};
+    keGerbang(s);
+    return s;
+  });
+  sesiLalu = sesiSekarang();
+  // sebagian siswa sudah ada di tempatnya, sebagian baru masuk gerbang
+  siswa.forEach((s, i) => {
+    putuskan(s);
+    if (i < 6) { const t = s.rute[s.rute.length - 1]; s.x = t.x; s.z = t.z; s.rute = []; }
+  });
+}
+
+/* ========== GAMBAR PIXEL ========== */
+const L = ['....kkkkkk....','...kkkkkkkk...','...kkkkkkkk...','...hssssssh...','...ssessess...','...ssessess...','...ssssssss...','....ssmmss....','.....ssss.....','...wwwggwww...','..awwwggwwwa..','..awwwggwwwa..','..wwwwggwwww..','..sswwwwwwss..','...gggggggg...','...gggggggg...'];
+const P = ['....jjjjjj....','...jjjjjjjj...','..jjjjjjjjjj..','..jjnssssnjj..','..jjsessesjj..','..jjsessesjj..','..jjssssssjj..','..jjnsmmsnjj..','..jjjnssnjjj..','..jjjjjjjjjj..','.ajjjjjjjjjja.','.awwnjjjjnwwa.','.wwwwwnnwwwww.','.sswwwwwwwwss.','...gggggggg...','...gggggggg...'];
+const KAKI_L = [
+  ['...ggg..ggg...','...ggg..ggg...','...ggg..ggg...','..bbbb..bbbb..'],
+  ['...ggg..ggg...','...ggg..ggg...','..bbbb..ggg...','........bbbb..'],
+  ['...ggg..ggg...','...ggg..ggg...','...ggg..bbbb..','..bbbb........']];
+const KAKI_P = [
+  ['..gggggggggg..','..gggggggggg..','..gggggggggg..','...bbb..bbb...'],
+  ['..gggggggggg..','..gggggggggg..','..gggggggggg..','...bbb........'],
+  ['..gggggggggg..','..gggggggggg..','..gggggggggg..','........bbb...']];
+
+function kanvasPiksel(baris, warna, garis) {
+  const w = baris[0].length + 2, h = baris.length + 2;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  const ada = (i, j) => !!(baris[j] && baris[j][i] && baris[j][i] !== '.');
+  for (let j = -1; j <= baris.length; j++) for (let i = -1; i <= baris[0].length; i++) {
+    let f = null;
+    if (ada(i, j)) f = warna[baris[j][i]];
+    else if (garis && (ada(i - 1, j) || ada(i + 1, j) || ada(i, j - 1) || ada(i, j + 1))) f = garis;
+    if (f) { x.fillStyle = f; x.fillRect(i + 1, j + 1, 1, 1); }
+  }
+  return c;
+}
+
+function spriteSiswa(d) {
+  const warna = {k:'#17171c', h:'#2b1d14', s:d.kulit, e:'#24160e', m:'#a4544a', w:'#f4f6f9', g:'#6f7b93', a:d.tas, b:'#1d1d24', j:'#ffffff', n:'#c5d0df'};
+  const dasar = d.jk === 'L' ? L : P;
+  const belakang = dasar.slice();
+  if (d.jk === 'L') {
+    for (let r = 3; r <= 6; r++) belakang[r] = '...hhhhhhhh...';
+    belakang[7] = '....ssssss....'; belakang[9] = '...wwwwwwww...';
+    for (let r = 10; r <= 12; r++) belakang[r] = '..wwaaaaaaww..';
+    belakang[13] = '..sswaaaawss..';
+  } else {
+    for (let r = 3; r <= 9; r++) belakang[r] = '..jjjjjjjjjj..';
+    belakang[10] = '.jjjjjjjjjjjj.'; belakang[11] = '.wwnjjjjjjnww.';
+    belakang[12] = '.wwwaaaaaawww.'; belakang[13] = '.sswaaaaaawss.';
+  }
+  const kaki = d.jk === 'L' ? KAKI_L : KAKI_P;
+  const buat = badan => kaki.map(k => kanvasPiksel(badan.concat(k), warna, '#16241f'));
+  return {depan:buat(dasar), belakang:buat(belakang)};
+}
+
+const IKON = Object.fromEntries(Object.entries({
+  buku:   ['bbb.bbb','bwwbwwb','bwwbwwb','bwwbwwb','bwwbwwb','bbbbbbb','.......'],
+  mangkuk:['.o..o..','..o..o.','.......','rrrrrrr','rrrrrrr','.rrrrr.','..rrr..'],
+  bola:   ['..kkk..','.kwwwk.','kwwkwwk','kwkkkwk','kwwkwwk','.kwwwk.','..kkk..'],
+  obrol:  ['kkkkkkk','k.....k','k.k.k.k','k.....k','kkkkkkk','.kk....','.k.....'],
+  koin:   ['..ccc..','.cyyyc.','cyycyyc','cyycyyc','cyycyyc','.cyyyc.','..ccc..'],
+  tidur:  ['pppp...','..p....','.p.....','pppp...','...pppp','.....p.','...pppp'],
+  kubah:  ['...y...','..ttt..','.ttttt.','ttttttt','ttttttt','tt...tt','tt...tt'],
+  rumah:  ['...r...','..rrr..','.rrrrr.','rrrrrrr','.kkkkk.','.kk.kk.','.kk.kk.']
+}).map(([n, b]) => [n, kanvasPiksel(b, {b:'#2563eb', w:'#dbe7ff', o:'#f97316', r:'#dc2626', k:'#26323a', c:'#a16207', y:'#ffd23f', p:'#6d28d9', t:'#15803d'})]));
+
+const POHON = (() => {
+  const b = [];
+  for (let j = 0; j < 20; j++) {
+    let r = '';
+    for (let i = 0; i < 16; i++) {
+      const d = Math.hypot(i - 7.5, (j - 7) * 1.05);
+      if (d < 7.4) r += (i + j * 3) % 7 === 0 || (i - j > 3) ? 'd' : (i + j < 10 ? 'l' : 'g');
+      else if (j >= 12 && (i === 7 || i === 8)) r += 't';
+      else r += '.';
+    }
+    b.push(r);
+  }
+  return kanvasPiksel(b, {g:'#3d8b45', d:'#2c6e39', l:'#63ad55', t:'#7a5233'}, '#16311f');
+})();
+
+/* ========== MESIN 3D KECIL ========== */
+const kanvas = $('dunia'), g = kanvas.getContext('2d');
+let W = 300, H = 300, F = 400, offY = 0, jarakPas = 60, C, kr, ku, kf;
+const cam = {yaw:0, pitch:.92, zoom:1, panX:0, panZ:0, tx:0, tz:0, ikuti:false};
+
+function aturKamera(jarak, tx, tz) {
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+  C = [tx + jarak * sy * cp, jarak * sp, tz + jarak * cy * cp];
+  kf = [-sy * cp, -sp, -cy * cp];
+  kr = [cy, 0, -sy];
+  ku = [-sy * sp, cp, -cy * sp];
+}
+function keKamera(x, y, z) {
+  const a = x - C[0], b = y - C[1], c = z - C[2];
+  return [a * kr[0] + b * kr[1] + c * kr[2], a * ku[0] + b * ku[1] + c * ku[2], a * kf[0] + b * kf[1] + c * kf[2]];
+}
+const layar = p => [W / 2 + F * p[0] / p[2], H / 2 + offY - F * p[1] / p[2]];
+const titik = (x, y, z) => { const p = keKamera(x, y, z); if (p[2] < .6) return null; const [X, Y] = layar(p); return {X, Y, s:F / p[2], d:p[2]}; };
+
+function pasKeLayar() {
+  const yaw = cam.yaw, pitch = cam.pitch;
+  cam.yaw = 0; cam.pitch = .92;
+  F = Math.max(W, H) * 1.5;
+  let d = 70;
+  const sudut = [[-12,0,-15.5],[12,0,-15.5],[-12,0,15.5],[12,0,15.5],[-9,3,-15],[9,3,-15],[-11.5,4.5,-4.5]];
+  for (let i = 0; i < 10; i++) {
+    aturKamera(d, 0, 0);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const s of sudut) {
+      const p = keKamera(...s), X = F * p[0] / p[2], Y = -F * p[1] / p[2];
+      x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
+    }
+    d *= Math.max((x1 - x0) / (W * .98), (y1 - y0) / (H * .96));
+    offY = -(y0 + y1) / 2;
+  }
+  jarakPas = d; cam.yaw = yaw; cam.pitch = pitch;
+}
+
+function poli(pts, warna) {
+  const c = pts.map(p => keKamera(p[0], p[1], p[2])), out = [];
+  for (let i = 0; i < c.length; i++) {          // potong bagian di belakang kamera
+    const a = c[i], b = c[(i + 1) % c.length], ain = a[2] > .6, bin = b[2] > .6;
+    if (ain) out.push(a);
+    if (ain !== bin) { const t = (.6 - a[2]) / (b[2] - a[2]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, .6]); }
+  }
+  if (out.length < 3) return;
+  g.beginPath();
+  out.forEach((p, i) => { const [X, Y] = layar(p); i ? g.lineTo(X, Y) : g.moveTo(X, Y); });
+  g.closePath();
+  g.fillStyle = g.strokeStyle = warna; g.lineWidth = .8; g.fill(); g.stroke();
+}
+const lantai = (x0, x1, z0, z1, warna, y = 0) => poli([[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]], warna);
+const cacheWarna = {};
+function gelap(hex, k) {
+  const kunci = hex + k;
+  if (!cacheWarna[kunci]) {
+    const n = parseInt(hex.slice(1), 16);
+    cacheWarna[kunci] = 'rgb(' + [n >> 16, n >> 8 & 255, n & 255].map(v => Math.min(255, Math.round(v * k))).join(',') + ')';
+  }
+  return cacheWarna[kunci];
+}
+function kotak(x0, x1, y0, y1, z0, z1, w) {
+  if (C[2] > z1) poli([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]], gelap(w, 1));
+  if (C[2] < z0) poli([[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]], gelap(w, .72));
+  if (C[0] > x1) poli([[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]], gelap(w, .84));
+  if (C[0] < x0) poli([[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]], gelap(w, .9));
+  if (C[1] > y1) poli([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]], gelap(w, 1.1));
+}
+function atapPelana(x0, x1, z0, z1, t, tinggi, warna, dinding) {
+  const m = (x0 + x1) / 2, o = .3, T = t + tinggi;
+  if (C[2] > z1) poli([[x0,t,z1],[x1,t,z1],[m,T,z1]], gelap(dinding, .95));
+  if (C[2] < z0) poli([[x0,t,z0],[x1,t,z0],[m,T,z0]], gelap(dinding, .7));
+  const sisi = [
+    {tampak: -tinggi * (C[0] - m) + (m - x0) * (C[1] - T) > 0, x:x0 - o, k:.88},
+    {tampak:  tinggi * (C[0] - m) + (x1 - m) * (C[1] - T) > 0, x:x1 + o, k:1.05}
+  ];
+  if (C[0] < m) sisi.reverse();
+  for (const s of sisi) if (s.tampak) poli([[s.x,t,z0-o],[m,T,z0-o],[m,T,z1+o],[s.x,t,z1+o]], gelap(warna, s.k));
+}
+// pintu dan jendela pada sisi yang menghadap halaman
+function fasad(x, arah, z0, z1) {
+  if ((C[0] - x) * arah <= 0) return;
+  const e = x + arah * .02, m = (z0 + z1) / 2;
+  const bidang = (za, zb, ya, yb, w) => poli([[e,ya,za],[e,ya,zb],[e,yb,zb],[e,yb,za]], w);
+  bidang(m - .55, m + .55, 0, 1.7, '#5b3b27');
+  for (const z of [z0 + 1, z1 - 1]) { bidang(z - .55, z + .55, .8, 1.8, '#f4f1e6'); bidang(z - .45, z + .45, .9, 1.7, '#5d90a8'); }
+}
+function kubahMasjid(cx, y, cz, R) {
+  const N = 12, lat = [0, .5, 1, 1.35, Math.PI / 2];
+  const pt = (a, b) => [cx + R * Math.cos(b) * Math.cos(a), y + R * 1.1 * Math.sin(b), cz + R * Math.cos(b) * Math.sin(a)];
+  for (let j = 0; j < lat.length - 1; j++) for (let i = 0; i < N; i++) {
+    const a0 = i / N * 2 * Math.PI, a1 = (i + 1) / N * 2 * Math.PI, am = (a0 + a1) / 2, bm = (lat[j] + lat[j+1]) / 2;
+    const n = [Math.cos(bm) * Math.cos(am), Math.sin(bm), Math.cos(bm) * Math.sin(am)], p = pt(am, bm);
+    if (n[0] * (C[0] - p[0]) + n[1] * (C[1] - p[1]) + n[2] * (C[2] - p[2]) <= 0) continue;
+    const terang = Math.round((.72 + .45 * Math.max(0, n[0] * .35 + n[1] * .75 + n[2] * .55)) * 20) / 20;
+    poli([pt(a0, lat[j]), pt(a1, lat[j]), pt(a1, lat[j+1]), pt(a0, lat[j+1])], gelap('#1f9a62', terang));
+  }
+  const a = titik(cx, y + R * 1.1, cz), b = titik(cx, y + R * 1.1 + .8, cz);
+  if (a && b) { g.strokeStyle = g.fillStyle = '#ffd23f'; g.lineWidth = 2; g.beginPath(); g.moveTo(a.X, a.Y); g.lineTo(b.X, b.Y); g.stroke(); g.beginPath(); g.arc(b.X, b.Y, b.s * .18, 0, 7); g.fill(); }
+}
+function tulisDiBidang(teks, kiriAtas, kananAtas, kiriBawah, warna) {
+  const a = titik(...kiriAtas), b = titik(...kananAtas), c = titik(...kiriBawah);
+  if (!a || !b || !c) return;
+  g.save();
+  g.transform((b.X - a.X) / 300, (b.Y - a.Y) / 300, (c.X - a.X) / 60, (c.Y - a.Y) / 60, a.X, a.Y);
+  g.fillStyle = warna; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '700 32px "Pixelify Sans", monospace';
+  g.fillText(teks, 150, 31, 285);
+  g.restore();
+}
+
+/* ========== BANGUNAN ========== */
+const benda = (x0, x1, z0, z1, gambar) => ({x0, x1, z0, z1, gambar});
+const STATIK = [];
+// ruang kelas tanpa atap depan, supaya siswa kelihatan
+STATIK.push(benda(-9.2, 9.2, -15.4, -15.1, () => {
+  kotak(-9.2, 9.2, 0, 2.2, -15.4, -15.1, '#e9e4cf');
+  if (C[2] > -15.1) for (const x of [-6, 0, 6]) { poli([[x-1.7,.75,-15.08],[x+1.7,.75,-15.08],[x+1.7,1.95,-15.08],[x-1.7,1.95,-15.08]], '#a0764a'); poli([[x-1.55,.88,-15.07],[x+1.55,.88,-15.07],[x+1.55,1.82,-15.07],[x-1.55,1.82,-15.07]], '#1f4f3d'); }
+}));
+for (const x of [-9.1, -3, 3, 9.1]) STATIK.push(benda(x - .1, x + .1, -15.1, -11, () => kotak(x - .1, x + .1, 0, .9, -15.1, -11, '#2f8f68')));
+['X', 'XI', 'XII'].forEach(kls => {
+  const rx = ruangX[kls], n = DATA.filter(d => d.kelas === kls).length;
+  for (let k = 0; k < n; k++) {
+    const x = rx + (k - (n - 1) / 2) * 1.7;
+    STATIK.push(benda(x - .6, x + .6, -12.7, -12.2, () => kotak(x - .6, x + .6, 0, .65, -12.7, -12.2, '#b9814a')));
+  }
+});
+// mushola
+STATIK.push(benda(-11.5, -6.6, -7, -2, () => {
+  kotak(-11.5, -6.6, 0, 2.3, -7, -2, '#f3f1e4');
+  fasad(-6.6, 1, -7, -2);
+  kotak(-11.7, -6.4, 2.3, 2.55, -7.2, -1.8, '#2f8f68');
+  kubahMasjid(-9.05, 2.55, -4.5, 1.7);
+}));
+// perpustakaan
+STATIK.push(benda(-11.5, -7, 1, 6, () => {
+  kotak(-11.5, -7, 0, 2.2, 1, 6, '#e8dcc0'); fasad(-7, 1, 1, 6);
+  atapPelana(-11.5, -7, 1, 6, 2.2, 1.4, '#7d4f9e', '#e8dcc0');
+}));
+// kantin dengan tenda belang
+STATIK.push(benda(6.5, 11.5, -7, -1, () => {
+  const tenda = () => { for (let k = 0; k < 8; k++) { const z = -6.8 + k * .7; poli([[7,2,z],[6.5,1.6,z],[6.5,1.6,z+.7],[7,2,z+.7]], k % 2 ? '#fff6e4' : '#e5533d'); } };
+  if (C[0] > 11.5) tenda();
+  kotak(7, 11.5, 0, 2.1, -7, -1, '#f2d7a6'); fasad(7, -1, -7, -1);
+  atapPelana(7, 11.5, -7, -1, 2.1, 1.3, '#c9572f', '#f2d7a6');
+  if (C[0] <= 11.5) tenda();
+}));
+// koperasi
+STATIK.push(benda(7.4, 11.5, 1.4, 5, () => {
+  kotak(7.4, 11.5, 0, 2, 1.4, 5, '#cfe3ee'); fasad(7.4, -1, 1.4, 5);
+  atapPelana(7.4, 11.5, 1.4, 5, 2, 1.1, '#2d6f9f', '#cfe3ee');
+}));
+// gerbang dan papan nama
+for (const x of [-2.5, 2.5]) STATIK.push(benda(x - .35, x + .35, 13.1, 13.8, () => { kotak(x - .35, x + .35, 0, 2.3, 13.1, 13.8, '#f0ead8'); kotak(x - .45, x + .45, 2.3, 2.6, 13, 13.9, '#1f9a62'); }));
+STATIK.push(benda(3.2, 11, 13.3, 13.6, () => {
+  kotak(3.2, 11, 0, 2.7, 13.3, 13.6, '#17694a');
+  if (C[2] > 13.6) tulisDiBidang('MA NU 04 BOJA', [3.2,2.55,13.61], [11,2.55,13.61], [3.2,.3,13.61], '#ffe27a');
+}));
+// gawang
+for (const z of [.35, 8.65]) STATIK.push(benda(-1.3, 1.3, z - .1, z + .1, () => {
+  const p = [titik(-1.3,0,z), titik(-1.3,1.2,z), titik(1.3,1.2,z), titik(1.3,0,z)];
+  if (p.some(v => !v)) return;
+  g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.5, p[0].s * .09); g.beginPath();
+  p.forEach((v, i) => i ? g.lineTo(v.X, v.Y) : g.moveTo(v.X, v.Y)); g.stroke();
+}));
+for (const [x, z] of [[-9.2,10.6],[9.4,10.4],[-8.2,14],[-11,-10],[11,-10],[11,-13.8],[-11,-13.8],[10.8,7.4],[-10.8,8]]) {
+  STATIK.push(benda(x - .3, x + .3, z - .3, z + .3, () => {
+    const p = titik(x, 0, z); if (!p) return;
+    const h = p.s * 3, w = h * POHON.width / POHON.height;
+    g.drawImage(POHON, p.X - w / 2, p.Y - h, w, h);
+  }));
+}
+
+function tanah() {
+  for (let x = -13; x < 13; x += 3.25) for (let z = -17; z < 17; z += 3.4) {
+    lantai(x, x + 3.25, z, z + 3.4, (Math.round((x + 13) / 3.25) + Math.round((z + 17) / 3.4)) % 2 ? '#7cb457' : '#75ad52');
+  }
+  lantai(-2.1, 2.1, 9, 17, '#cfc3a2');
+  lantai(-6.5, 6.5, -11, -.4, '#d8cda9');
+  for (let z = -9; z < -1; z += 2) lantai(-6.5, 6.5, z, z + .06, '#c5b891');
+  lantai(-9.2, 9.2, -15.1, -11, '#e6d3ae');
+  lantai(-5.2, 5.2, -.1, 9.1, '#2f86a6');
+  const garis = '#e9f6fa';
+  for (const z of [.35, 4.47, 8.6]) lantai(-4.8, 4.8, z, z + .09, garis);
+  for (const x of [-4.8, 4.71]) lantai(x, x + .09, .35, 8.69, garis);
+  for (let i = 0; i < 20; i++) {
+    const a = i / 20 * 6.283, b = (i + 1) / 20 * 6.283;
+    poli([[Math.cos(a)*1.4,0,4.5+Math.sin(a)*1.4],[Math.cos(b)*1.4,0,4.5+Math.sin(b)*1.4],[Math.cos(b)*1.3,0,4.5+Math.sin(b)*1.3],[Math.cos(a)*1.3,0,4.5+Math.sin(a)*1.3]], garis);
+  }
+}
+function bayang(x, z, r) {
+  const pts = [];
+  for (let i = 0; i < 8; i++) pts.push([x + Math.cos(i * .785) * r, 0, z + Math.sin(i * .785) * r * .7]);
+  poli(pts, 'rgba(20,40,25,.25)');
+}
+
+// urutan gambar: yang tertutup digambar lebih dulu
+function urutkan(daftar) {
+  const n = daftar.length, sesudah = daftar.map(() => []), masuk = new Array(n).fill(0), sudah = new Array(n).fill(false);
+  const sumbu = (a0, a1, b0, b1, c) => {
+    if (a1 <= b0) return c >= b0 ? 1 : (c <= a1 ? -1 : 0);
+    if (b1 <= a0) return c >= a0 ? -1 : (c <= b1 ? 1 : 0);
+    return 0;
+  };
+  for (const b of daftar) b.d = keKamera((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2)[2];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const a = daftar[i], b = daftar[j];
+    const r = sumbu(a.x0, a.x1, b.x0, b.x1, C[0]), s = sumbu(a.z0, a.z1, b.z0, b.z1, C[2]);
+    if (r && s && r !== s) continue;
+    const u = r || s;
+    if (u === 1) { sesudah[i].push(j); masuk[j]++; }
+    else if (u === -1) { sesudah[j].push(i); masuk[i]++; }
+  }
+  const hasil = [];
+  while (hasil.length < n) {
+    let k = -1;
+    for (let i = 0; i < n; i++) if (!sudah[i] && masuk[i] === 0 && (k < 0 || daftar[i].d > daftar[k].d)) k = i;
+    if (k < 0) for (let i = 0; i < n; i++) if (!sudah[i] && (k < 0 || daftar[i].d > daftar[k].d)) k = i;
+    sudah[k] = true; hasil.push(daftar[k]);
+    for (const j of sesudah[k]) masuk[j]--;
+  }
+  return hasil;
+}
+
+function label(teks, x, y, z) {
+  const p = titik(x, y, z); if (!p) return;
+  g.font = '700 10px "Plus Jakarta Sans", system-ui, sans-serif';
+  const w = g.measureText(teks).width + 8, h = 14;
+  g.fillStyle = 'rgba(15,51,40,.82)';
+  g.fillRect(p.X - w / 2, p.Y - h, w, h);
+  g.fillStyle = '#eef7ef'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(teks, p.X, p.Y - h / 2 + .5);
+}
+
+let sprite = [];
+function gambar(t) {
+  const s0 = siswa[pilih];
+  const zoom = cam.ikuti ? Math.max(cam.zoom, 2.2) : cam.zoom;
+  const tujuanX = cam.ikuti ? s0.x : cam.panX, tujuanZ = cam.ikuti ? s0.z : cam.panZ;
+  cam.tx += (tujuanX - cam.tx) * .15; cam.tz += (tujuanZ - cam.tz) * .15;
+  aturKamera(jarakPas / zoom, cam.tx, cam.tz);
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#5f944a'; g.fillRect(0, 0, W, H);
+  tanah();
+  siswa.forEach(s => bayang(s.x, s.z, .5));
+  const cincin = [];
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; cincin.push([s0.x + Math.cos(a) * .75, 0, s0.z + Math.sin(a) * .55]); }
+  poli(cincin, 'rgba(255,210,63,.85)');
+  bayang(s0.x, s0.z, .5);
+
+  const daftar = STATIK.slice();
+  siswa.forEach((s, i) => daftar.push(benda(s.x - .2, s.x + .2, s.z - .15, s.z + .15, () => {
+    const p = titik(s.x, 0, s.z); if (!p) { s.kotak = null; return; }
+    const jalan = s.rute.length > 0;
+    const membelakangi = jalan && (s.dx * -Math.sin(cam.yaw) + s.dz * -Math.cos(cam.yaw)) > .5;
+    const f = jalan ? [1, 0, 2, 0][Math.floor(t * 8 + i) % 4] : 0;
+    const img = sprite[i][membelakangi ? 'belakang' : 'depan'][f];
+    const h = Math.max(24, p.s * 2.1), w = h * img.width / img.height;
+    g.drawImage(img, p.X - w / 2, p.Y - h, w, h);
+    s.kotak = {X:p.X, Y:p.Y, h};
+  })));
+  if (bola.ada) daftar.push(benda(bola.x - .15, bola.x + .15, bola.z - .15, bola.z + .15, () => {
+    const p = titik(bola.x, .22, bola.z); if (!p) return;
+    g.fillStyle = '#fff'; g.strokeStyle = '#17171c'; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(p.X, p.Y, Math.max(3, p.s * .25), 0, 7); g.fill(); g.stroke();
+  }));
+  urutkan(daftar).forEach(b => b.gambar());
+
+  label('Kelas X', -6, 2.5, -15.2); label('Kelas XI', 0, 2.5, -15.2); label('Kelas XII', 6, 2.5, -15.2);
+  label('Mushola', -9.05, 5.4, -4.5); label('Perpustakaan', -9.2, 3.9, 3.5);
+  label('Kantin', 9.2, 3.7, -4); label('Koperasi', 9.4, 3.4, 3.2);
+
+  siswa.forEach((s, i) => {
+    const k = s.kotak; if (!k) return;
+    const ik = IKON[GIAT[s.giat].ikon], u = Math.max(11, Math.min(22, k.h * .4));
+    g.fillStyle = '#fff'; g.fillRect(k.X - u / 2 - 2, k.Y - k.h - u - 3, u + 4, u + 3);
+    g.drawImage(ik, k.X - u / 2, k.Y - k.h - u - 1.5, u, u);
+  });
+  const k0 = s0.kotak;
+  if (k0) {
+    g.font = '700 11px "Plus Jakarta Sans", system-ui, sans-serif';
+    const w = g.measureText(s0.nama).width + 10;
+    g.fillStyle = '#ffd23f'; g.fillRect(k0.X - w / 2, k0.Y + 2, w, 15);
+    g.fillStyle = '#0f3328'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s0.nama, k0.X, k0.Y + 10);
+  }
+
+  if (menit > 840) { g.fillStyle = 'rgba(255,140,40,' + Math.min(.16, (menit - 840) / 500) + ')'; g.fillRect(0, 0, W, H); }
+  if (hujan > 0) {
+    g.fillStyle = 'rgba(30,50,90,.22)'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(210,230,255,.6)'; g.lineWidth = 1; g.beginPath();
+    for (let i = 0; i < 90; i++) {
+      const x = (i * 83 + t * 60) % W, y = (i * 47 + t * 520) % H;
+      g.moveTo(x, y); g.lineTo(x - 3, y + 11);
+    }
+    g.stroke();
+  }
+}
+
+/* ========== KONTROL & PANEL ========== */
+function ukur() {
+  const r = $('panggung').getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = Math.max(100, r.width - 4); H = Math.max(100, r.height - 4);
+  kanvas.width = Math.round(W * dpr); kanvas.height = Math.round(H * dpr);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  pasKeLayar();
+}
+function ubahZoom(k) {
+  cam.zoom = jepit(cam.zoom * k, .85, 3.5);
+  if (cam.zoom <= 1.02) { cam.panX = 0; cam.panZ = 0; }
+}
+function matikanIkuti() {
+  if (!cam.ikuti) return;
+  cam.ikuti = false; cam.panX = cam.tx; cam.panZ = cam.tz; cam.zoom = Math.max(cam.zoom, 2.2);
+  $('ikuti').setAttribute('aria-pressed', 'false');
+}
+const jari = new Map();
+let awalSentuh = null, bergeser = false;
+kanvas.addEventListener('pointerdown', e => {
+  try { kanvas.setPointerCapture(e.pointerId); } catch (err) {}
+  jari.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (jari.size === 1) { awalSentuh = {x:e.clientX, y:e.clientY}; bergeser = false; } else bergeser = true;
+});
+kanvas.addEventListener('pointermove', e => {
+  const lama = jari.get(e.pointerId); if (!lama) return;
+  const baru = {x:e.clientX, y:e.clientY};
+  if (jari.size === 1) {
+    if (Math.hypot(baru.x - awalSentuh.x, baru.y - awalSentuh.y) > 8) bergeser = true;
+    if (bergeser) {
+      cam.yaw -= (baru.x - lama.x) * .008;
+      cam.pitch = jepit(cam.pitch + (baru.y - lama.y) * .005, .5, 1.35);
+    }
+  } else {
+    const lain = [...jari].find(([id]) => id !== e.pointerId)[1];
+    const d0 = Math.hypot(lama.x - lain.x, lama.y - lain.y), d1 = Math.hypot(baru.x - lain.x, baru.y - lain.y);
+    matikanIkuti();
+    if (d0 > 10) ubahZoom(d1 / d0);
+    if (cam.zoom > 1.02) {
+      const sk = jarakPas / cam.zoom / F / 2, mx = (baru.x - lama.x) * sk, my = (baru.y - lama.y) * sk;
+      cam.panX = jepit(cam.panX - mx * Math.cos(cam.yaw) - my * Math.sin(cam.yaw), -11, 11);
+      cam.panZ = jepit(cam.panZ + mx * Math.sin(cam.yaw) - my * Math.cos(cam.yaw), -14, 14);
+    }
+  }
+  jari.set(e.pointerId, baru);
+});
+function lepas(e) {
+  if (!jari.has(e.pointerId)) return;
+  const sendiri = jari.size === 1;
+  jari.delete(e.pointerId);
+  if (e.type !== 'pointerup' || !sendiri || bergeser) return;
+  const r = kanvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let terbaik = -1, jarak = 30;
+  siswa.forEach((s, i) => {
+    if (!s.kotak) return;
+    const d = Math.hypot(x - s.kotak.X, y - (s.kotak.Y - s.kotak.h / 2));
+    if (d < jarak) { jarak = d; terbaik = i; }
+  });
+  if (terbaik >= 0) { pilih = terbaik; perbaruiUI(); }
+}
+kanvas.addEventListener('pointerup', lepas);
+kanvas.addEventListener('pointercancel', lepas);
+kanvas.addEventListener('wheel', e => { e.preventDefault(); ubahZoom(e.deltaY < 0 ? 1.12 : .89); }, {passive:false});
+$('zin').onclick = () => ubahZoom(1.35);
+$('zout').onclick = () => { matikanIkuti(); ubahZoom(.74); };
+$('putar').onclick = () => cam.yaw += Math.PI / 4;
+$('ikuti').onclick = () => {
+  if (cam.ikuti) { cam.ikuti = false; cam.zoom = 1; cam.panX = cam.panZ = 0; }
+  else cam.ikuti = true;
+  $('ikuti').setAttribute('aria-pressed', String(cam.ikuti));
+};
+function aturLaju(v) {
+  laju = v;
+  for (const n of [0, 1, 3]) $('v' + n).setAttribute('aria-pressed', String(n === v));
+}
+[0, 1, 3].forEach(n => $('v' + n).onclick = () => aturLaju(n));
+let yakin = 0;
+$('ulang').onclick = () => {
+  const b = $('ulang');
+  if (!yakin) { b.textContent = 'Yakin?'; yakin = setTimeout(() => { b.textContent = 'Ulang'; yakin = 0; }, 3000); return; }
+  clearTimeout(yakin); yakin = 0; b.textContent = 'Ulang';
+  $('catatan').textContent = '';
+  mulaiGame(null); simpan(); perbaruiUI(); catat('Mulai lagi dari hari pertama.');
+};
+
+function bangunUI() {
+  DATA.forEach((d, i) => {
+    const b = document.createElement('button');
+    const c = document.createElement('canvas'); c.width = 16; c.height = 16;
+    c.getContext('2d').drawImage(sprite[i].depan[0], 0, 0, 16, 16, 0, 0, 16, 16);
+    b.append(c, d.nama);
+    b.onclick = () => { pilih = i; perbaruiUI(); };
+    $('daftar').appendChild(b);
+  });
+  AKSI.forEach(([id, nama, efek]) => {
+    const b = document.createElement('button');
+    b.dataset.id = id;
+    const kecil = document.createElement('small'); kecil.textContent = efek;
+    b.append(nama, kecil);
+    b.onclick = () => suruh(id);
+    $('aksi').appendChild(b);
+  });
+}
+function perbaruiUI() {
+  const s = siswa[pilih], sesi = sesiSekarang();
+  const m = Math.floor(menit);
+  $('jam').textContent = 'Hari ' + hari + ' · ' + String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  $('sesi').textContent = sesi.nama + (hujan > 0 ? ' · hujan' : '');
+  $('nama').textContent = s.nama;
+  $('kelas').textContent = 'Kelas ' + s.kelas + ' · ' + NAMA_SIFAT[s.sifat];
+  $('giat').textContent = s.rute.length && s.giat !== 'main' ? 'Berjalan ke ' + GIAT[s.giat].tuju : GIAT[s.giat].teks;
+  const isi = {energi:[s.energi / 100, Math.round(s.energi)], uang:[s.uang / 50000, 'Rp' + (Math.round(s.uang / 100) * 100).toLocaleString('id-ID')], teman:[s.teman / 100, Math.round(s.teman)], nilai:[s.nilai / 100, Math.round(s.nilai)]};
+  for (const k in isi) { $('b-' + k).style.width = jepit(isi[k][0], 0, 1) * 100 + '%'; $('t-' + k).textContent = isi[k][1]; }
+  [...$('daftar').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === pilih)));
+  [...$('aksi').children].forEach(b => { b.disabled = sesi.id === 'pulang'; b.setAttribute('aria-pressed', String(b.dataset.id === s.giat)); });
+}
+
+function boot(data) {
+  sprite = DATA.map(spriteSiswa);
+  mulaiGame(data && data.s ? data : muat());
+  bangunUI(); aturLaju(1); ukur(); perbaruiUI();
+  new ResizeObserver(ukur).observe($('panggung'));
+  let lalu = performance.now(), hitungUI = 0, hitungSimpan = 0;
+  const putaran = kini => {
+    const dt = jepit((kini - lalu) / 1000, 0, .05); lalu = kini;
+    if (laju) perbarui(dt * laju);
+    gambar(kini / 1000);
+    if ((hitungUI += dt) > .2) { hitungUI = 0; perbaruiUI(); }
+    if ((hitungSimpan += dt) > 3) { hitungSimpan = 0; simpan(); }
+    requestAnimationFrame(putaran);
+  };
+  requestAnimationFrame(putaran);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) simpan(); });
+  window.claude?.hot?.snapshot?.(keadaan);
+  catat('Ketuk siswa, lalu beri perintah.');
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+})();
+</script>
+</body>
+</html>
